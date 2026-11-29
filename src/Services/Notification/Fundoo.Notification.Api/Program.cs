@@ -14,7 +14,8 @@ builder.Host.UseSerilog((context, _, loggerConfiguration) =>
     loggerConfiguration
         .ReadFrom.Configuration(context.Configuration)
         .Enrich.FromLogContext()
-        .Enrich.WithProperty("ServiceName", "Fundoo.Notification.Api"));
+        .Enrich.WithProperty("ServiceName", "Fundoo.Notification.Api")
+        .WriteToFundooOtlp(context.Configuration, "Fundoo.Notification.Api"));
 
 // Register controllers and Swagger.
 builder.Services.AddControllers();
@@ -47,6 +48,7 @@ builder.Services.AddNotificationInfrastructure(
     builder.Configuration);
 
 builder.Services.AddFundooCorrelationIds();
+builder.Services.AddFundooTracing(builder.Configuration, "Fundoo.Notification.Api");
 builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
 builder.Services.AddProblemDetails();
 
@@ -55,7 +57,8 @@ var app = builder.Build();
 app.UseMiddleware<CorrelationIdMiddleware>();
 app.UseMiddleware<TraceIdLogContextMiddleware>();
 app.UseExceptionHandler();
-app.UseSerilogRequestLogging();
+app.UseSerilogRequestLogging(options =>
+    options.MessageTemplate = "HTTP {RequestMethod} responded {StatusCode} in {Elapsed:0.0000} ms");
 
 if (app.Environment.IsDevelopment())
 {

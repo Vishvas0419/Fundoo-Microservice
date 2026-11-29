@@ -1,4 +1,5 @@
 ﻿
+using Fundoo.Notes.Application.Services;
 using Fundoo.Notes.Domain.Entities;
 
 namespace Fundoo.Notes.Application.Interfaces;
@@ -19,8 +20,9 @@ public interface INoteRepository
         CancellationToken cancellationToken = default);
 
     Task<bool> UpdateAsync(
-        Note note,
-        CancellationToken cancellationToken = default);
+    Note note,
+    Guid requestingUserId,
+    CancellationToken cancellationToken = default);
 
     Task<bool> DeleteAsync(
         Guid noteId,
@@ -49,4 +51,24 @@ public interface INoteRepository
     Guid userId,
     string category,
     CancellationToken cancellationToken = default);
+
+    Task<CollaboratorAddStatus> AddCollaboratorAsync(
+    Guid noteId,
+    Guid ownerUserId,
+    Guid collaboratorUserId,
+    CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<Guid>?> GetCollaboratorsAsync(
+        Guid ownerUserId,
+        Guid noteId,
+        CancellationToken cancellationToken = default);
+
+    Task<bool> RemoveCollaboratorAsync(
+        Guid ownerUserId,
+        Guid noteId,
+        Guid collaboratorUserId,
+        CancellationToken cancellationToken = default);
 }
+
+
+//Declares the database operations the application needs: add, list, and remove collaborators. The repository implementation will provide the SQL.

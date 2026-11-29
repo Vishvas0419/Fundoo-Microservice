@@ -1,8 +1,11 @@
 ﻿using Fundoo.Notes.Api.Contracts;
 using Fundoo.Notes.Application.Interfaces;
+using Fundoo.Notes.Application.Services;
 using Fundoo.Notes.Domain.Entities;
+using Fundoo.Observability;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Serilog.Core;
 
 namespace Fundoo.Notes.Api.Controllers;
 
@@ -13,13 +16,15 @@ public class NotesController : ControllerBase
 {
     private readonly INoteService _noteService;
     private readonly INoteLabelRepository _noteLabelRepository;
+    private readonly ILogger<NotesController> _logger;
 
     public NotesController(
         INoteService noteService,
-        INoteLabelRepository noteLabelRepository)
+        INoteLabelRepository noteLabelRepository,ILogger<NotesController> logger)
     {
         _noteService = noteService;
         _noteLabelRepository = noteLabelRepository;
+        _logger = logger;
     }
 
     // GET: api/notes
@@ -333,5 +338,113 @@ public class NotesController : ControllerBase
             CreatedAtUtc = note.CreatedAtUtc,
             UpdatedAtUtc = note.UpdatedAtUtc
         };
+    }
+
+
+    //collorators apis
+
+    [HttpPost("{id:guid}/collaborators")]
+    public async Task<IActionResult> AddCollaborator(
+    Guid id,
+    [FromBody] AddCollaboratorRequest request,
+    CancellationToken cancellationToken)
+    {
+        if (!TryGetUserId(out var ownerUserId))
+        {
+            return Unauthorized();
+        }
+
+        CollaboratorAddResult result;
+
+        try
+        {
+            result = await _noteService.AddCollaboratorAsync(
+                ownerUserId,
+                id,
+                request.Email,
+                cancellationToken);
+        }
+        catch (UserDirectoryUnavailableException exception)
+        {
+            _logger.LogSanitizedFailure(
+                exception,
+                "notes.add_collaborator.user_lookup");
+
+            return StatusCode(
+                StatusCodes.Status503ServiceUnavailable,
+                new MessageResponse
+                {
+                    Message = "Collaborator lookup is temporarily unavailable. Please try again later."
+                });
+        }
+
+        return result.Status switch
+        {
+            CollaboratorAddStatus.Added => StatusCode(
+                StatusCodes.Status201Created,
+                new CollaboratorResponse(result.CollaboratorUserId!.Value)),
+
+            CollaboratorAddStatus.NoteNotFound => NotFound(),
+
+            CollaboratorAddStatus.UserNotFound => NotFound(
+                new MessageResponse { Message = "No Fundoo account was found for that email." }),
+
+            CollaboratorAddStatus.CannotAddSelf => BadRequest(
+                new MessageResponse { Message = "You cannot add yourself as a collaborator." }),
+
+            CollaboratorAddStatus.AlreadyCollaborator => Conflict(
+                new MessageResponse { Message = "This user is already a collaborator on the note." }),
+
+            _ => StatusCode(StatusCodes.Status500InternalServerError)
+        };
+    }
+
+    [HttpGet("{id:guid}/collaborators")]
+    public async Task<IActionResult> GetCollaborators(
+        Guid id,
+        CancellationToken cancellationToken)
+    {
+        if (!TryGetUserId(out var ownerUserId))
+        {
+            return Unauthorized();
+        }
+
+        var collaboratorIds = await _noteService.GetCollaboratorsAsync(
+            ownerUserId,
+            id,
+            cancellationToken);
+
+        if (collaboratorIds is null)
+        {
+            return NotFound();
+        }
+
+        return Ok(collaboratorIds.Select(
+            userId => new CollaboratorResponse(userId)));
+    }
+
+    [HttpDelete("{id:guid}/collaborators/{collaboratorUserId:guid}")]
+    public async Task<IActionResult> RemoveCollaborator(
+        Guid id,
+        Guid collaboratorUserId,
+        CancellationToken cancellationToken)
+    {
+        if (!TryGetUserId(out var ownerUserId))
+        {
+            return Unauthorized();
+        }
+
+        var removed = await _noteService.RemoveCollaboratorAsync(
+            ownerUserId,
+            id,
+            collaboratorUserId,
+            cancellationToken);
+
+        if (!removed)
+        {
+            return NotFound();
+        }
+
+        return NoContent();
     }
 }

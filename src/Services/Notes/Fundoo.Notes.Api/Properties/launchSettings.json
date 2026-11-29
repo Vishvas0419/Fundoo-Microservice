@@ -9,7 +9,10 @@
       "launchUrl": "swagger",
       "applicationUrl": "http://localhost:5168",
       "environmentVariables": {
-        "ASPNETCORE_ENVIRONMENT": "Development"
+        "ASPNETCORE_ENVIRONMENT": "Development",
+        "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT": "http://localhost:14317",
+        "OTEL_EXPORTER_OTLP_METRICS_ENDPOINT": "http://localhost:14318/v1/metrics",
+        "OTEL_EXPORTER_OTLP_LOGS_ENDPOINT": "http://localhost:14318/v1/logs"
       }
     },
     "https": {
@@ -19,7 +22,10 @@
       "launchUrl": "swagger",
       "applicationUrl": "https://localhost:7262;http://localhost:5168",
       "environmentVariables": {
-        "ASPNETCORE_ENVIRONMENT": "Development"
+        "ASPNETCORE_ENVIRONMENT": "Development",
+        "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT": "http://localhost:14317",
+        "OTEL_EXPORTER_OTLP_METRICS_ENDPOINT": "http://localhost:14318/v1/metrics",
+        "OTEL_EXPORTER_OTLP_LOGS_ENDPOINT": "http://localhost:14318/v1/logs"
       }
     }
   }

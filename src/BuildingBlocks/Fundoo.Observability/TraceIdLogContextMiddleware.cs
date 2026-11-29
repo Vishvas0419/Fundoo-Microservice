@@ -24,10 +24,20 @@ public sealed class TraceIdLogContextMiddleware
     {
         var traceId = Activity.Current?.TraceId.ToString()
             ?? context.TraceIdentifier;
+        var spanId = Activity.Current?.SpanId.ToString();
 
         using (LogContext.PushProperty("TraceId", traceId))
         {
-            await _next(context);
+            if (spanId is null)
+            {
+                await _next(context);
+                return;
+            }
+
+            using (LogContext.PushProperty("SpanId", spanId))
+            {
+                await _next(context);
+            }
         }
     }
 }

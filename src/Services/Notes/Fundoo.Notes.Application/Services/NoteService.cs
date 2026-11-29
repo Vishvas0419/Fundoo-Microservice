@@ -10,14 +10,17 @@ public class NoteService : INoteService
     private readonly INoteRepository _noteRepository;
     private readonly INoteCache _noteCache;
     private readonly ILogger<NoteService> _logger;
+    private readonly IUserDirectoryClient _userDirectoryClient;
 
     public NoteService(
         INoteRepository noteRepository,
         INoteCache noteCache,
+        IUserDirectoryClient userDirectoryClient,
         ILogger<NoteService> logger)
     {
         _noteRepository = noteRepository;
         _noteCache = noteCache;
+        _userDirectoryClient = userDirectoryClient;
         _logger = logger;
     }
 
@@ -58,10 +61,10 @@ public class NoteService : INoteService
         //cache hit
         if (cachedNote is not null)
         {
-            _logger.LogDebug("Note cache hit for note {NoteId} and user {UserId}", noteId, userId);
+            _logger.LogDebug("Note cache hit");
             return cachedNote;
         }
-        _logger.LogDebug("Note cache miss for note {NoteId} and user {UserId}", noteId, userId);
+        _logger.LogDebug("Note cache miss");
         //cache miss will go to PG db
         var note = await _noteRepository.GetByIdAsync(
             noteId,
@@ -114,7 +117,7 @@ public class NoteService : INoteService
 
         await _noteRepository.AddAsync(note, cancellationToken);
 
-        _logger.LogInformation("Note {NoteId} created for user {UserId}", note.Id, userId);
+        _logger.LogInformation("Note created");
 
         return note;
     }
@@ -134,7 +137,7 @@ public class NoteService : INoteService
 
         if (note is null)
         {
-            _logger.LogDebug("Update skipped because note {NoteId} was not found for user {UserId}", noteId, userId);
+            _logger.LogDebug("Note update skipped because the note was not found");
             return false;
         }
 
@@ -147,16 +150,23 @@ public class NoteService : INoteService
 
         //pg updation 
         var updated = await _noteRepository.UpdateAsync(
-            note,
-            cancellationToken);
+        note,
+        userId,
+        cancellationToken);
 
         if (updated)
         {
-            await _noteCache.RemoveAsync( //cache invalidation, removing the stale data
-                userId,
-                noteId,
-                cancellationToken);
-            _logger.LogInformation("Note {NoteId} updated for user {UserId}", noteId, userId);
+            await _noteCache.RemoveAsync(userId, noteId, cancellationToken); //cache invalidation
+
+            if (note.UserId != userId)
+            {
+                await _noteCache.RemoveAsync(
+                    note.UserId,
+                    noteId,
+                    cancellationToken);
+            }
+
+            _logger.LogInformation("Note updated");
         }
 
         return updated;
@@ -172,7 +182,7 @@ public class NoteService : INoteService
         if(deleted)
         {
             await _noteCache.RemoveAsync(userId, noteId, cancellationToken);
-            _logger.LogInformation("Note {NoteId} deleted for user {UserId}", noteId, userId);
+            _logger.LogInformation("Note deleted");
         }
         return deleted;
     }
@@ -189,7 +199,7 @@ public class NoteService : INoteService
         if(updated)
         {
             await _noteCache.RemoveAsync(userId, noteId, cancellationToken);
-            _logger.LogInformation("Pin state for note {NoteId} changed to {IsPinned} for user {UserId}", noteId, isPinned, userId);
+            _logger.LogInformation("Note pin state changed to {IsPinned}", isPinned);
         }
         return updated;
     }
@@ -205,7 +215,7 @@ public class NoteService : INoteService
         if(archived)
         {
             await _noteCache.RemoveAsync(userId, noteId, cancellationToken);
-            _logger.LogInformation("Archive state for note {NoteId} changed to {IsArchived} for user {UserId}", noteId, isArchived, userId);
+            _logger.LogInformation("Note archive state changed to {IsArchived}", isArchived);
         }
         return archived;
     }
@@ -222,10 +232,87 @@ public class NoteService : INoteService
         if(trashed)
         {
             await _noteCache.RemoveAsync(userId, noteId, cancellationToken);
-            _logger.LogInformation("Trash state for note {NoteId} changed to {IsTrashed} for user {UserId}", noteId, isTrashed, userId);
+            _logger.LogInformation("Note trash state changed to {IsTrashed}", isTrashed);
         }
         return trashed;
     }
 
-    
+    //collaborator bussiness logic
+    public async Task<CollaboratorAddResult> AddCollaboratorAsync(
+    Guid ownerUserId,
+    Guid noteId,
+    string collaboratorEmail,
+    CancellationToken cancellationToken = default)
+    {
+        // Check ownership first, so we don't query the User service
+        // for a note the caller does not own.
+        var note = await _noteRepository.GetByIdAsync(
+            noteId,
+            ownerUserId,
+            cancellationToken);
+
+        if (note is null)
+        {
+            return new CollaboratorAddResult(
+                CollaboratorAddStatus.NoteNotFound);
+        }
+
+        var collaboratorUserId =
+            await _userDirectoryClient.FindUserIdByEmailAsync(
+                collaboratorEmail,
+                cancellationToken);
+
+        if (collaboratorUserId is null)
+        {
+            return new CollaboratorAddResult(
+                CollaboratorAddStatus.UserNotFound);
+        }
+
+        if (collaboratorUserId.Value == ownerUserId)
+        {
+            return new CollaboratorAddResult(
+                CollaboratorAddStatus.CannotAddSelf);
+        }
+
+
+
+        //the note service checks ownership through the repository, looks up the email through IUserDirectoryClient, then asks the repository to add or remove the collaborator.
+        //It verifies note ownership, resolves the email to a registered Fundoo user, prevents adding the owner as their own collaborator, and delegates persistence to the repository.
+
+        //Adds a user to a note only when the caller owns it; reports whether it was added, already present, or the note wasn’t found.
+        var status = await _noteRepository.AddCollaboratorAsync(
+            noteId,
+            ownerUserId,
+            collaboratorUserId.Value,
+            cancellationToken);
+
+        return new CollaboratorAddResult(status, collaboratorUserId.Value);
+    }
+
+    //Returns the collaborator IDs for a note owned by the caller; returns null if the caller doesn’t own or the note doesn’t exist.
+    public Task<IReadOnlyList<Guid>?> GetCollaboratorsAsync(
+        Guid ownerUserId,
+        Guid noteId,
+        CancellationToken cancellationToken = default)
+    {
+        return _noteRepository.GetCollaboratorsAsync(
+            ownerUserId,
+            noteId,
+            cancellationToken);
+    }
+
+    //Removes a collaborator from a note only when the caller owns it.
+    public Task<bool> RemoveCollaboratorAsync(
+        Guid ownerUserId,
+        Guid noteId,
+        Guid collaboratorUserId,
+        CancellationToken cancellationToken = default)
+    {
+        return _noteRepository.RemoveCollaboratorAsync(
+            ownerUserId,
+            noteId,
+            collaboratorUserId,
+            cancellationToken);
+    }
+
 }

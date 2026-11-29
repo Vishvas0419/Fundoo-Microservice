@@ -1,6 +1,7 @@
 ﻿using System.Text.Json;
 using Fundoo.Notes.Application.Interfaces;
 using Fundoo.Notes.Domain.Entities;
+using Fundoo.Observability;
 using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.Logging;
 
@@ -50,9 +51,10 @@ public sealed class RedisNoteCache : INoteCache
         catch (Exception exception)
         {
             // Redis is an optional cache. The service can still read PostgreSQL.
-            _logger.LogWarning(
+            _logger.LogSanitizedFailure(
                 exception,
-                "Redis note cache read failed. Falling back to PostgreSQL.");
+                "cache.note.read",
+                LogLevel.Warning);
 
             return null;
         }
@@ -86,9 +88,10 @@ public sealed class RedisNoteCache : INoteCache
         }
         catch (Exception exception)
         {
-            _logger.LogWarning(
+            _logger.LogSanitizedFailure(
                 exception,
-                "Redis note cache write failed.");
+                "cache.note.write",
+                LogLevel.Warning);
         }
     }
 
@@ -109,9 +112,10 @@ public sealed class RedisNoteCache : INoteCache
         }
         catch (Exception exception)
         {
-            _logger.LogWarning(
+            _logger.LogSanitizedFailure(
                 exception,
-                "Redis note cache invalidation failed.");
+                "cache.note.invalidate",
+                LogLevel.Warning);
         }
     }
 

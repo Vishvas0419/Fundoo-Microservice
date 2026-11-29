@@ -1,5 +1,49 @@
 # Defines one Kafka container and its persistent data volume
 services:
+  jaeger:
+    image: jaegertracing/jaeger:2.23.0
+    container_name: fundoo-jaeger
+    ports:
+      - "127.0.0.1:16686:16686"
+      - "127.0.0.1:4317:4317"
+
+  prometheus:
+    image: prom/prometheus:v3.14.0
+    container_name: fundoo-prometheus
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--web.enable-otlp-receiver"
+      - "--storage.tsdb.path=/prometheus"
+      - "--storage.tsdb.retention.time=15d"
+    ports:
+      - "127.0.0.1:9090:9090"
+    volumes:
+      - ./observability/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+
+  loki:
+    image: grafana/loki:3.7.10
+    container_name: fundoo-loki
+    command: ["-config.file=/etc/loki/loki.yml"]
+    ports:
+      - "127.0.0.1:3100:3100"
+    volumes:
+      - ./observability/loki/loki.yml:/etc/loki/loki.yml:ro
+      - loki-data:/loki
+
+  grafana:
+    image: grafana/grafana:13.3.2
+    container_name: fundoo-grafana
+    depends_on:
+      - prometheus
+      - loki
+      - jaeger
+    ports:
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - grafana-data:/var/lib/grafana
+
   kafka:
     image: apache/kafka:4.3.2
     container_name: fundoo-kafka
@@ -32,3 +76,6 @@ services:
 
 volumes:
   kafka-data:
+  prometheus-data:
+  loki-data:
+  grafana-data:

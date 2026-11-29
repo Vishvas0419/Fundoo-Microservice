@@ -34,12 +34,10 @@ public sealed class GlobalExceptionHandler : IExceptionHandler
         var traceId = Activity.Current?.TraceId.ToString() //finds the trace id of current request
             ?? httpContext.TraceIdentifier;
 
-        _logger.LogError(
+        _logger.LogSanitizedFailure(
             exception,
-            "Unhandled exception for {RequestMethod} {RequestPath}. TraceId: {TraceId}",
-            httpContext.Request.Method,
-            httpContext.Request.Path,
-            traceId);
+            "http.unhandled_request",
+            traceId: traceId);
 
         if (httpContext.Response.HasStarted)
         {

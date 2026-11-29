@@ -2,6 +2,7 @@
 using Fundoo.Notification.Api.Contracts;
 using Fundoo.Notification.Application.Contracts;
 using Fundoo.Notification.Application.Interfaces;
+using Fundoo.Observability;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Fundoo.Notification.Api.Controllers;
@@ -82,9 +83,9 @@ public class NotificationController : ControllerBase
         }
         catch (Exception ex)
         {
-            _logger.LogError(
+            _logger.LogSanitizedFailure(
                 ex,
-                "Failed to send notification email.");
+                "notification.send_email");
 
             return StatusCode(500, new MessageResponse
             {

@@ -1,0 +1,33 @@
+# SigNoz Kubernetes infrastructure monitoring values.
+# Confirm the Collector Service name and port in the rendered/installed chart
+# before installing this chart or changing Fundoo application endpoints.
+global:
+  cloud: azure
+  clusterName: fundoo-k3s
+
+otelCollectorEndpoint: http://signoz-otel-collector.signoz.svc.cluster.local:4318
+otelInsecure: true
+
+presets:
+  otlpExporter:
+    enabled: false
+  otlphttpExporter:
+    enabled: true
+  logsCollection:
+    enabled: true
+    blacklist:
+      enabled: true
+      namespaces:
+        - kube-system
+        - fundoo
+      signozLogs: true
+  hostMetrics:
+    enabled: true
+  kubeletMetrics:
+    enabled: true
+  clusterMetrics:
+    enabled: true
+  kubernetesAttributes:
+    enabled: true
+  k8sEvents:
+    enabled: true

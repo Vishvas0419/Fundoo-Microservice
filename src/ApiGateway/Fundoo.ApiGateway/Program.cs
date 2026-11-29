@@ -21,7 +21,8 @@ builder.Host.UseSerilog((context, _, loggerConfiguration) =>
     loggerConfiguration
         .ReadFrom.Configuration(context.Configuration)
         .Enrich.FromLogContext()
-        .Enrich.WithProperty("ServiceName", "Fundoo.ApiGateway"));
+        .Enrich.WithProperty("ServiceName", "Fundoo.ApiGateway")
+        .WriteToFundooOtlp(context.Configuration, "Fundoo.ApiGateway"));
 
 builder.Services.AddHealthChecks()
     .AddCheck(
@@ -39,6 +40,8 @@ builder.Configuration.AddJsonFile(
 builder.Services.AddOcelot(builder.Configuration) //add ocelot.json
  .AddDelegatingHandler<CorrelationIdDelegatingHandler>(global: true);
 
+builder.Services.AddEndpointsApiExplorer();
+builder.Services.AddSwaggerGen();
 builder.Services.AddSwaggerForOcelot(builder.Configuration);  // swagger endpoints seek
 
 var jwtSigningKey = builder.Configuration["Jwt:SigningKey"]
@@ -86,6 +89,7 @@ builder.Services.AddAuthorization();
 //});
 
 builder.Services.AddFundooCorrelationIds();
+builder.Services.AddFundooTracing(builder.Configuration, "Fundoo.ApiGateway");
 builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
 builder.Services.AddProblemDetails();
 
@@ -98,7 +102,8 @@ app.UseMiddleware<OcelotClientIdMiddleware>();
 app.UseMiddleware<CorrelationIdMiddleware>();
 app.UseMiddleware<TraceIdLogContextMiddleware>();
 app.UseExceptionHandler();
-app.UseSerilogRequestLogging();
+app.UseSerilogRequestLogging(options =>
+    options.MessageTemplate = "HTTP {RequestMethod} responded {StatusCode} in {Elapsed:0.0000} ms");
 
 //app.UseRateLimiter(); //built in rate limiter of asp.net
 

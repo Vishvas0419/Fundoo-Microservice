@@ -1,4 +1,5 @@
 ﻿
+using Fundoo.Notes.Application.Services;
 using Fundoo.Notes.Domain.Entities;
 
 namespace Fundoo.Notes.Application.Interfaces;
@@ -54,6 +55,22 @@ public interface INoteService
     Guid userId,
     string category,
     CancellationToken cancellationToken = default);
+    Task<CollaboratorAddResult> AddCollaboratorAsync(
+    Guid ownerUserId,
+    Guid noteId,
+    string collaboratorEmail,
+    CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<Guid>?> GetCollaboratorsAsync(
+        Guid ownerUserId,
+        Guid noteId,
+        CancellationToken cancellationToken = default);
+
+    Task<bool> RemoveCollaboratorAsync(
+        Guid ownerUserId,
+        Guid noteId,
+        Guid collaboratorUserId,
+        CancellationToken cancellationToken = default);
 
 }
 

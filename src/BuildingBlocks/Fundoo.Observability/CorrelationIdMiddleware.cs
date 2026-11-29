@@ -43,22 +43,8 @@ public sealed class CorrelationIdMiddleware
 
     private static bool IsValid(string value)
     {
-        if (string.IsNullOrWhiteSpace(value) || value.Length > MaximumLength)
-        {
-            return false;
-        }
-
-        foreach (var character in value)
-        {
-            if (char.IsAsciiLetterOrDigit(character)
-                || character is '-' or '_' or '.')
-            {
-                continue;
-            }
-
-            return false;
-        }
-
-        return true;
+        return value.Length <= MaximumLength
+            && (Guid.TryParseExact(value, "N", out _)
+                || Guid.TryParseExact(value, "D", out _));
     }
 }

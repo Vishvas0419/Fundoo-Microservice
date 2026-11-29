@@ -1,8 +1,12 @@
 ﻿using System.Text.Json;
+using System.Diagnostics;
 using Confluent.Kafka;
+using Fundoo.Observability;
 using Fundoo.User.Application.Interfaces;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
+using OpenTelemetry;
+using OpenTelemetry.Context.Propagation;
 
 namespace Fundoo.User.Infrastructure.Messaging;
 
@@ -46,15 +50,41 @@ public sealed class KafkaEventPublisher : IEventPublisher, IDisposable
         var serializedMessage =
             JsonSerializer.Serialize(message);
 
+        using var activity = FundooTelemetry.ActivitySource.StartActivity(
+            "publish " + topic,
+            ActivityKind.Producer);
+        activity?.SetTag("messaging.system", "kafka");
+        activity?.SetTag("messaging.destination.name", topic);
+        activity?.SetTag("messaging.operation.type", "publish");
+
+        var headers = new Headers();
+        var propagationContext = new PropagationContext(
+            activity?.Context ?? Activity.Current?.Context ?? default,
+            default);
+        Propagators.DefaultTextMapPropagator.Inject(
+            propagationContext,
+            headers,
+            SetKafkaHeader);
+
         var kafkaMessage = new Message<Null, string>
         {
-            Value = serializedMessage
+            Value = serializedMessage,
+            Headers = headers
         };
         //This sends the event to Kafka and asynchronously waits for the delivery result.
-        var deliveryResult = await _producer.ProduceAsync(
-            topic,
-            kafkaMessage,
-            cancellationToken);
+        DeliveryResult<Null, string> deliveryResult;
+        try
+        {
+            deliveryResult = await _producer.ProduceAsync(
+                topic,
+                kafkaMessage,
+                cancellationToken);
+        }
+        catch
+        {
+            activity?.SetStatus(ActivityStatusCode.Error);
+            throw;
+        }
 
         _logger.LogInformation(
             "Event published to Kafka. Topic: {Topic}, Partition: {Partition}, Offset: {Offset}",
@@ -62,6 +92,12 @@ public sealed class KafkaEventPublisher : IEventPublisher, IDisposable
             deliveryResult.Partition.Value,
             deliveryResult.Offset.Value);
         //These tell us where Kafka stored the event.
+    }
+
+    private static void SetKafkaHeader(Headers headers, string key, string value)
+    {
+        headers.Remove(key);
+        headers.Add(key, System.Text.Encoding.UTF8.GetBytes(value));
     }
 
     public void Dispose()

@@ -2,7 +2,7 @@
   "Routes": [
     {
 
-      //Upstream is the URL the client calls
+      //Upstream is the URL the client calls // google auth url 
       "UpstreamPathTemplate": "/api/auth/{everything}",
       "UpstreamHttpMethod": [
         "GET",

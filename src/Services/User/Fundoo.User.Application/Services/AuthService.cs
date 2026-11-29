@@ -93,7 +93,7 @@ public class AuthService : IAuthService
             userRegisteredEvent,
             cancellationToken);
 
-        _logger.LogInformation("User account {UserId} registered successfully", user.Id);
+        _logger.LogInformation("User account registered successfully");
 
         //await _notificationClient.SendEmailAsync(user.Email, $"Welcome {user.FirstName}", $"Hello {user.FirstName} welcome to fundoo app", cancellationToken);
 
@@ -129,7 +129,7 @@ public class AuthService : IAuthService
 
         //if the email and  pasword is authenticated then return the access token as a response
         var accessToken = _tokenService.CreateAccessToken(user);
-        _logger.LogInformation("User {UserId} authenticated successfully", user.Id);
+        _logger.LogInformation("User authenticated successfully");
         return accessToken;
     }
 
@@ -187,7 +187,7 @@ public class AuthService : IAuthService
             "This token will get expire in 15 minutes. If you did not request a password reset, you can ignore this email.",
             cancellationToken);
 
-        _logger.LogInformation("Password reset instructions sent for user {UserId}", user.Id);
+        _logger.LogInformation("Password reset instructions sent");
 
         return null;
 
@@ -233,7 +233,7 @@ public class AuthService : IAuthService
 
         await _userRepository.SaveChangesAsync(cancellationToken);
 
-        _logger.LogInformation("Password reset completed for user {UserId}", user.Id);
+        _logger.LogInformation("Password reset completed");
 
         return true;
     }

@@ -1,12 +1,17 @@
 ﻿
 using System.Text.Json;
+using System.Diagnostics;
+using System.Text;
 using Confluent.Kafka;
 using Fundoo.Contracts.Events;
+using Fundoo.Observability;
 using Fundoo.Notification.Application.Interfaces;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using OpenTelemetry;
+using OpenTelemetry.Context.Propagation;
 
 namespace Fundoo.Notification.Infrastructure.Messaging;
 
@@ -56,8 +61,9 @@ public sealed class UserRegisteredConsumer : BackgroundService
         consumer.Subscribe(topic);
 
         _logger.LogInformation(
-            "Kafka consumer started. Topic: {Topic}",
-            topic);
+    "Kafka consumer subscribed to {Topic}. Waiting for messages.",
+    topic);
+        await Task.Yield(); //This ensures the background service yields control instead of continuing into the blocking consumer loop during synchronous startup.
 
         try
         {
@@ -68,18 +74,35 @@ public sealed class UserRegisteredConsumer : BackgroundService
                 try
                 {
                     result = consumer.Consume(stoppingToken);
+                    _logger.LogInformation(
+                        "Kafka message received. Partition: {Partition}, Offset: {Offset}",
+                        result.Partition.Value,
+                        result.Offset.Value);
                 }
                 catch (ConsumeException ex)
                 {
-                    _logger.LogError(
+                    _logger.LogSanitizedFailure(
                         ex,
-                        "Kafka consumption error");
+                        "kafka.consume");
 
                     continue;
                 }
 
+                Activity? processingActivity = null;
                 try
                 {
+                    var parentContext = Propagators.DefaultTextMapPropagator.Extract(
+                        default,
+                        result.Message.Headers ?? new Headers(),
+                        GetKafkaHeader).ActivityContext;
+                    processingActivity = FundooTelemetry.ActivitySource.StartActivity(
+                        "process " + topic,
+                        ActivityKind.Consumer,
+                        parentContext);
+                    processingActivity?.SetTag("messaging.system", "kafka");
+                    processingActivity?.SetTag("messaging.destination.name", topic);
+                    processingActivity?.SetTag("messaging.operation.type", "process");
+
                     var registeredEvent =
                         JsonSerializer.Deserialize<UserRegisteredEvent>(
                             result.Message.Value)
@@ -103,22 +126,23 @@ public sealed class UserRegisteredConsumer : BackgroundService
                     consumer.Commit(result);
 
                     _logger.LogInformation(
-                        "Welcome email processed. EventId: {EventId}, UserId: {UserId}",
-                        registeredEvent.EventId,
-                        registeredEvent.UserId);
+                        "Welcome email processed");
                 }
                 catch (Exception ex)
                 {
-                    _logger.LogError(
+                    processingActivity?.SetStatus(ActivityStatusCode.Error);
+                    _logger.LogSanitizedFailure(
                         ex,
-                        "Failed to process UserRegistered event. Partition: {Partition}, Offset: {Offset}",
-                        result.Partition.Value,
-                        result.Offset.Value);
+                        "kafka.process_user_registered");
 
                     // Do not commit a failed message.
                     // Stop this consumer so the message can be
                     // processed again when the service restarts.
                     throw;
+                }
+                finally
+                {
+                    processingActivity?.Dispose();
                 }
             }
         }
@@ -126,5 +150,15 @@ public sealed class UserRegisteredConsumer : BackgroundService
         {
             consumer.Close();
         }
+    }
+
+    private static IEnumerable<string> GetKafkaHeader(Headers headers, string key)
+    {
+        var header = headers.LastOrDefault(candidate => candidate.Key == key);
+        var value = header?.GetValueBytes();
+
+        return value is null
+            ? Array.Empty<string>()
+            : new[] { Encoding.UTF8.GetString(value) };
     }
 }

@@ -43,11 +43,6 @@ public class OcelotClientIdMiddleware
             context.Request.Headers["Oc-Client"] =
                 !string.IsNullOrWhiteSpace(clientIp) ? clientIp : "unknown";
         }
-        Console.WriteLine(
-            $"Authenticated: {context.User.Identity?.IsAuthenticated}, " +
-            $"NameIdentifier: {context.User.FindFirst(ClaimTypes.NameIdentifier)?.Value}, " +
-            $"Sub: {context.User.FindFirst("sub")?.Value}, " +
-            $"Oc-Client: {context.Request.Headers["Oc-Client"]}");
         await _next(context);
     }
 }

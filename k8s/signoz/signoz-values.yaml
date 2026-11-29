@@ -1,0 +1,26 @@
+# SigNoz Community Helm chart overrides for a private, persistent K3s install.
+# Set resource requests/limits and storageClass after inspecting the target cluster.
+global:
+  cloud: azure
+  clusterName: fundoo-k3s
+
+signoz:
+  service:
+    type: ClusterIP
+  ingress:
+    enabled: false
+  persistence:
+    enabled: true
+
+clickhouse:
+  enabled: true
+  service:
+    type: ClusterIP
+  persistence:
+    enabled: true
+
+otelCollector:
+  service:
+    type: ClusterIP
+  ingress:
+    enabled: false

@@ -15,7 +15,8 @@ builder.Host.UseSerilog((context, _, loggerConfiguration) =>
     loggerConfiguration
         .ReadFrom.Configuration(context.Configuration)
         .Enrich.FromLogContext()
-        .Enrich.WithProperty("ServiceName", "Fundoo.Notes.Api"));
+        .Enrich.WithProperty("ServiceName", "Fundoo.Notes.Api")
+        .WriteToFundooOtlp(context.Configuration, "Fundoo.Notes.Api"));
 
 builder.Services.AddControllers();
 builder.Services.AddEndpointsApiExplorer();
@@ -101,6 +102,7 @@ builder.Services
 builder.Services.AddAuthorization();
 
 builder.Services.AddFundooCorrelationIds();
+builder.Services.AddFundooTracing(builder.Configuration, "Fundoo.Notes.Api");
 builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
 builder.Services.AddProblemDetails();
 
@@ -109,7 +111,8 @@ var app = builder.Build();
 app.UseMiddleware<CorrelationIdMiddleware>();
 app.UseMiddleware<TraceIdLogContextMiddleware>();
 app.UseExceptionHandler();
-app.UseSerilogRequestLogging();
+app.UseSerilogRequestLogging(options =>
+    options.MessageTemplate = "HTTP {RequestMethod} responded {StatusCode} in {Elapsed:0.0000} ms");
 
 
 if (app.Environment.IsDevelopment())

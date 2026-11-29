@@ -25,7 +25,8 @@ builder.Host.UseSerilog((context, _, loggerConfiguration) =>
     loggerConfiguration
         .ReadFrom.Configuration(context.Configuration)//loads logging settings from the app’s configuration.
         .Enrich.FromLogContext()//adds properties placed in the logging context, such as CorrelationId and TraceId.
-        .Enrich.WithProperty("ServiceName", "Fundoo.User.Api"));//adds ServiceName = Fundoo.User.Api to logs so you can tell which service produced them.
+        .Enrich.WithProperty("ServiceName", "Fundoo.User.Api")
+        .WriteToFundooOtlp(context.Configuration, "Fundoo.User.Api"));//adds ServiceName = Fundoo.User.Api to logs so you can tell which service produced them.
 builder.Services.AddUserInfrastructure(builder.Configuration);//This calls a setup method in DependencyInjection.cs
 builder.Services.AddControllers();//enables controller endpoints, including the actions in AuthController.
 builder.Services.AddEndpointsApiExplorer();//makes endpoint information available to tools such as Swagger.
@@ -140,6 +141,7 @@ builder.Services.AddAuthorization();
 
 // Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
 builder.Services.AddFundooCorrelationIds();//registers the request accessor and outgoing correlation ID handler.
+builder.Services.AddFundooTracing(builder.Configuration, "Fundoo.User.Api");
 builder.Services.AddExceptionHandler<GlobalExceptionHandler>();//registers the handler for unexpected errors.
 builder.Services.AddProblemDetails();
 var app = builder.Build();
@@ -149,7 +151,8 @@ var app = builder.Build();
 app.UseMiddleware<CorrelationIdMiddleware>();
 app.UseMiddleware<TraceIdLogContextMiddleware>();
 app.UseExceptionHandler();
-app.UseSerilogRequestLogging();
+app.UseSerilogRequestLogging(options =>
+    options.MessageTemplate = "HTTP {RequestMethod} responded {StatusCode} in {Elapsed:0.0000} ms");
 
 // Configure the HTTP request pipeline.
 if (app.Environment.IsDevelopment())

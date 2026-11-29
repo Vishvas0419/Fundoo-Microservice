@@ -45,7 +45,8 @@
     services.AddScoped<ITokenService, JwtTokenService>();
     services.AddScoped<IAuthService, AuthService>();
     services.AddScoped<IPasswordResetTokenService,PasswordResetTokenService>();
-     services.AddSingleton<IEventPublisher, KafkaEventPublisher>(); //Kafka's producer is thread-safe and designed to be reused.
+    services.AddSingleton<IEventPublisher, KafkaEventPublisher>(); //Kafka's producer is thread-safe and designed to be reused.
+    services.AddScoped<IUserDirectoryService, UserDirectoryService>();
 
         // Incoming API Rate Limiter: Fixed Window
         services.AddRateLimiter(options =>
