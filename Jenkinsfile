@@ -1,6 +1,13 @@
 pipeline {
     agent any
 
+    parameters {
+        booleanParam(
+            name: 'DEPLOY_TO_K8S',
+            defaultValue: false,
+            description: 'Enable this to deploy the newly built images to the Fundoo Kubernetes cluster.'
+        )
+    }
     options {
         timestamps()
         disableConcurrentBuilds()
@@ -81,8 +88,13 @@ pipeline {
             }
         }
 
-        stage('Kubernetes Preflight') {
-            steps {
+	stage('Kubernetes Preflight') {
+           when {
+               expression {
+                   params.DEPLOY_TO_K8S
+                }
+          }
+          steps {
                 sh '''
                     set -eu
 
@@ -108,8 +120,13 @@ pipeline {
             }
         }
 
-        stage('Deploy to Kubernetes') {
-            steps {
+         stage('Deploy to Kubernetes') {
+             when {
+                 expression {
+                     params.DEPLOY_TO_K8S
+                  }
+             }
+             steps {
                 sh '''
                     set -eu
 
@@ -132,8 +149,13 @@ pipeline {
             }
         }
 
-        stage('Verify Kubernetes Rollouts') {
-            steps {
+          stage('Verify Kubernetes Rollouts') {
+             when {
+                 expression {
+                      params.DEPLOY_TO_K8S
+                  }
+             }
+             steps {
                 sh '''
                     set -eu
 
